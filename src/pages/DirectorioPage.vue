@@ -5,6 +5,20 @@
       Consulta y busca a los colaboradores de la organización.
     </div>
 
+    <q-input
+      v-model="search"
+      filled
+      clearable
+      debounce="400"
+      placeholder="Buscar por nombre o apellido..."
+      class="q-mb-md"
+      style="max-width: 420px"
+    >
+      <template #prepend>
+        <q-icon name="search" />
+      </template>
+    </q-input>
+
     <q-table
       flat
       bordered
@@ -47,7 +61,8 @@
 
       <template #no-data>
         <div class="full-width row flex-center q-py-md text-grey-7">
-          No hay colaboradores para mostrar.
+          <q-icon name="search_off" size="sm" class="q-mr-sm" />
+          {{ emptyMessage }}
         </div>
       </template>
     </q-table>
@@ -57,7 +72,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, watch, computed, onMounted } from 'vue'
 import { Notify } from 'quasar'
 import { api } from 'boot/axios'
 import UserDetailDialog from 'components/UserDetailDialog.vue'
@@ -82,11 +97,18 @@ const columns = [
 
 const rows = ref([])
 const loading = ref(false)
+const search = ref('')
 const pagination = ref({
   page: 1,
   rowsPerPage: PAGE_SIZE,
   rowsNumber: 0,
 })
+
+const emptyMessage = computed(() =>
+  search.value?.trim()
+    ? `No se encontraron colaboradores para «${search.value.trim()}».`
+    : 'No hay colaboradores para mostrar.',
+)
 
 const detailOpen = ref(false)
 const selectedUser = ref(null)
@@ -100,7 +122,10 @@ const fetchUsers = async (page, rowsPerPage) => {
   try {
     const limit = rowsPerPage || PAGE_SIZE
     const skip = (page - 1) * limit
-    const { data } = await api.get('/users', { params: { limit, skip } })
+    const q = search.value?.trim()
+    const endpoint = q ? '/users/search' : '/users'
+    const params = q ? { q, limit, skip } : { limit, skip }
+    const { data } = await api.get(endpoint, { params })
     rows.value = data.users ?? []
     pagination.value.page = page
     pagination.value.rowsPerPage = limit
@@ -116,6 +141,11 @@ const fetchUsers = async (page, rowsPerPage) => {
 const onRequest = (props) => {
   fetchUsers(props.pagination.page, props.pagination.rowsPerPage)
 }
+
+// Al cambiar el texto de búsqueda, siempre volver a la primera página.
+watch(search, () => {
+  fetchUsers(1, pagination.value.rowsPerPage)
+})
 
 onMounted(() => fetchUsers(pagination.value.page, pagination.value.rowsPerPage))
 </script>
